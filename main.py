@@ -3,7 +3,7 @@ import pandas
 import os 
 import re
 from pathlib import Path 
-
+from evidence_analysis import print_matching_evidence_figures
 
 def load_json_files(root_folder : str) -> list:
 
@@ -45,6 +45,27 @@ def load_observation_registry():
 
     return observations
 
+
+def load_matchings(observations):
+
+    # Don't load match objects for the incomplete observations
+    # that were filtered out. I don't want to muddy my analysis
+    # with those. Easier to treat them as observations that
+    # never got registered in the first place.
+    known_obs_ids = set(obs['observation_id'] for obs in observations)
+
+    documents = load_json_files('matched_observations')
+
+    observation_matchings = [
+        dict(obs, reference_number=doc['reference_number'])
+        for doc in documents
+        for obs in doc['observations']
+        if obs['observation_id'] in known_obs_ids
+    ]
+
+    return observation_matchings
+
+
 CRA_RECORDS = load_csv_file('citrine_database/pitting_potential_complete.csv')
 CRA_REFERENCE_NUMBERS = set(int(row['Reference']) for row in CRA_RECORDS)
 AVAILABLE_REFERENCE_NUMBERS = set(int(re.match(r'(\d+)_.*\.pdf', f)[1]) for f in os.listdir('papers'))
@@ -52,6 +73,8 @@ CRA_AVAILABLE_REFERENCE_NUMBERS = CRA_REFERENCE_NUMBERS.intersection(AVAILABLE_R
 CRA_RECORDS_AVAILABLE = [row for row in CRA_RECORDS if int(row['Reference']) in AVAILABLE_REFERENCE_NUMBERS]
 
 OBSERVATIONS = load_observation_registry()
+OBSERVATION_MATCHINGS = load_matchings(OBSERVATIONS)
+MATCHED_OBSERVATIONS = [obs for obs in OBSERVATION_MATCHINGS if obs['status'] == 'matched']
 
 
 def print_cra_analysis():
@@ -148,12 +171,120 @@ def print_observation_analysis():
     print()
 
 
+def print_match_analysis():
+
+    print("==== Match Analysis ====")
+
+    # Just a sanity check - how many matchings are there?
+    # 1826. Same as the number of observations. That's right.
+    # For each observation I create a list of potentially matching CRA records.
+    print("Number of match objects:", len(OBSERVATION_MATCHINGS))
+    # 850 flagged as "matched"
+    # 130 flagged as "ambiguous"
+    # 846 flagged as "unmatched"
+    # There's technically a fourth status defined by the skill - not_assessed - but it was never used. 
+    print("    status='matched':", len([obs for obs in OBSERVATION_MATCHINGS if obs['status'] == 'matched']))
+    print("    status='ambiguous':", len([obs for obs in OBSERVATION_MATCHINGS if obs['status'] == 'ambiguous']))
+    print("    status='unmatched':", len([obs for obs in OBSERVATION_MATCHINGS if obs['status'] == 'unmatched']))
+    
+
+    # Obviously there should be many "unmatched" observations.     
+    # There are 810 cra records (actually 775 supported by my archive).
+
+    # 828 observations are matched to exactly one CRA record.
+    print("Number of matched observations with 1 match:", 
+          len([obs for obs in MATCHED_OBSERVATIONS if len(obs['matches']) == 1]))
+
+    # 21 observations are matched to two CRA records.
+    # According to Codex, this is mostly caused by duplicate records in the CRA database.
+    # I spot checked a few examples and that indeed seems to be the case. 
+    # I haven't checked them all though.
+    print("Number of matched observations with 2 matches:", 
+          len([obs for obs in MATCHED_OBSERVATIONS if len(obs['matches']) == 2]))
+
+    # 1 observation is matched to 3 CRA records.
+    print("Number of matched observations with 3 matches:", 
+          len([obs for obs in MATCHED_OBSERVATIONS if len(obs['matches']) == 3]))
+
+    print("    (sanity check for neither 1, 2, nor 3 - should be 0):", 
+          len([obs for obs in MATCHED_OBSERVATIONS if len(obs['matches']) not in (1, 2, 3)]))
+
+    
+    cra_to_observations = {}
+
+    for row in CRA_RECORDS:
+        cra_to_observations[row['No.']] = []
+
+    for obs in MATCHED_OBSERVATIONS:
+        for match in obs['matches']:
+            cra_to_observations[match['citrine_no']].append(obs)
+
+    # 143 CRA records in total matched to 0 observations.
+    print("Number of CRA records (all) matched to 0 observations:", len([
+        row for row in CRA_RECORDS if len(cra_to_observations[row['No.']]) == 0
+    ])) 
+
+    # 108 CRA records, from the available papers, matched to 0 observations.
+    # This is going to need some justification.
+    print("Number of CRA records (available) matched to 0 observations:", len([
+        row for row in CRA_RECORDS if len(cra_to_observations[row['No.']]) == 0
+        and row['Reference'] in AVAILABLE_REFERENCE_NUMBERS
+    ])) 
+
+    # Sanity check passes.
+    print("   Sanity Check CRA records (unavailable) with matches, should be 0:", len([
+        row for row in CRA_RECORDS if len(cra_to_observations[row['No.']]) > 0
+        and row['Reference'] not in AVAILABLE_REFERENCE_NUMBERS
+    ])) 
+
+    # 622 CRA records, from the available papers, matched to 1 observations.
+    # Out of 775 that's not a bad number. 
+    print("Number of CRA records (available) matched to 1 observations:", len([
+        row for row in CRA_RECORDS if len(cra_to_observations[row['No.']]) == 1
+        and row['Reference'] in AVAILABLE_REFERENCE_NUMBERS
+    ])) 
+
+    # 45 CRA records, from the available papers, matched to more than 1 observations.
+    # This requires some analysis too.
+    print("Number of CRA records (available) matched to >1 observations:", len([
+        row for row in CRA_RECORDS if len(cra_to_observations[row['No.']]) > 1
+        and row['Reference'] in AVAILABLE_REFERENCE_NUMBERS
+    ])) 
+
+    cra_record_matches_counts = {} 
+
+    for row in CRA_RECORDS_AVAILABLE:
+        count = len(cra_to_observations[row['No.']])
+        if count in cra_record_matches_counts:
+            cra_record_matches_counts[count] += 1 
+        else:
+            cra_record_matches_counts[count] = 1
+
+    print("(c, n): Number n of CRA records matched to count c observations:")
+    # E.g. (0,108) -> 108 CRA records matched to 0 observations.
+    #      (1, 622) -> 622 CRA records matched to 1 observation.
+    #      etc...
+    # The breakdown is very surprising though!
+    print("   ", sorted(cra_record_matches_counts.items()))
+
+    # How to report this, and how to make sense of the breakdown?
+
+    print()
+
+
+
 def main():
 
     print_cra_analysis()
     print_observation_analysis()
+    print_match_analysis()
 
 
+    # Generated by Codex, so moved it to a separate file. 
+    # Unsure how meaningful it is. Counts the number of times 
+    # each CRA field is listed in the "evdience" section
+    # of each matching link. 
+    # print_matching_evidence_figures(OBSERVATION_MATCHINGS)
 
 
 if __name__ == "__main__":
