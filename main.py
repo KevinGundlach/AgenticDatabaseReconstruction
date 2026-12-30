@@ -166,7 +166,7 @@ def print_observation_analysis():
     # How many observations from papers *not* covered by this dataset?
     # 334
     print("    Number of observations from CRA-covered publications:", len(observations_from_common))
-    print("    Number of observations *not* from CRA_covered publications:", len(observations_not_from_common))
+    print("    Number of observations *not* from CRA-covered publications:", len(observations_not_from_common))
 
     print()
 
@@ -186,7 +186,8 @@ def print_match_analysis():
     print("    status='matched':", len([obs for obs in OBSERVATION_MATCHINGS if obs['status'] == 'matched']))
     print("    status='ambiguous':", len([obs for obs in OBSERVATION_MATCHINGS if obs['status'] == 'ambiguous']))
     print("    status='unmatched':", len([obs for obs in OBSERVATION_MATCHINGS if obs['status'] == 'unmatched']))
-    
+    print("    status=(not matched):", len([obs for obs in OBSERVATION_MATCHINGS if obs['status'] != 'matched']))
+        
 
     # Obviously there should be many "unmatched" observations.     
     # There are 810 cra records (actually 775 supported by my archive).
@@ -209,7 +210,21 @@ def print_match_analysis():
     print("    (sanity check for neither 1, 2, nor 3 - should be 0):", 
           len([obs for obs in MATCHED_OBSERVATIONS if len(obs['matches']) not in (1, 2, 3)]))
 
-    
+    # How many observations from each paper have multiple matches?
+    matched_observations_multiple_paper_counts = {}
+    for obs in MATCHED_OBSERVATIONS:
+        if len(obs['matches']) > 1:
+            reference = obs['reference_number']
+            if reference in matched_observations_multiple_paper_counts:
+                matched_observations_multiple_paper_counts[reference] += 1
+            else:
+                matched_observations_multiple_paper_counts[reference] = 1
+
+    # This is interesting. 19 observations from paper 71 are matched to multiple CRA records. 
+    # 3 observations from paper 73.
+    print(r"Papers with observations having multiple matches {paper:#obs}:")
+    print("   ", matched_observations_multiple_paper_counts)
+
     cra_to_observations = {}
 
     for row in CRA_RECORDS:
@@ -267,7 +282,7 @@ def print_match_analysis():
     # The breakdown is very surprising though!
     print("   ", sorted(cra_record_matches_counts.items()))
 
-    # How to report this, and how to make sense of the breakdown?
+
 
     print()
 
