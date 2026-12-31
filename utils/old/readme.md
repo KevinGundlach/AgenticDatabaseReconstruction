@@ -1,0 +1,1 @@
+This folder contains mostly just old one-off preprocessing scripts that are no longer relevant. I don't want to delete them because then they'll be lost in the git commit history. Here at least I can refer back to them.

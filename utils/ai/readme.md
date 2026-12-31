@@ -1,0 +1,1 @@
+These files contain Codex-generated analysis scripts. They're useful, except AI-generated code is hard to read. I can't make heads or tails of how much of it works so I want to rewrite those functions myself whose output will go into my report.
