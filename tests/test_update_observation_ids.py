@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from zipfile import ZipFile
 
-from update_observation_ids import (
+from utils.ai.update_observation_ids import (
     CORPUS_FOLDERS, load_json, main, plan_updates, replace_ids,
     replace_markdown, write_updates,
 )

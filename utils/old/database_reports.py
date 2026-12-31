@@ -7,9 +7,9 @@ from pydantic import TypeAdapter
 from typing import List, Dict, Any
 import pandas as pd 
 
-from utils.weight_pct_conversion import get_alloy_units, to_weight_percent_strict, InvalidAlloyCompositionError
+from utils.ai.weight_pct_conversion import get_alloy_units, to_weight_percent_strict, InvalidAlloyCompositionError
 from collections import Counter
-import utils.weight_pct_conversion as wpc
+import utils.ai.weight_pct_conversion as wpc
 
 import re 
 import os 

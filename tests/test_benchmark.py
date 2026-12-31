@@ -4,7 +4,7 @@ from copy import deepcopy
 import math
 import unittest
 
-from benchmark import benchmark_experiment, count_gaps
+from utils.ai.benchmark import benchmark_experiment, count_gaps
 from models.observation_enrichment import AlloyComponent, EnrichedExperiment, Measurement, SolutionComponent
 
 

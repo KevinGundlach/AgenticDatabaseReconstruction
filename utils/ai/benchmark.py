@@ -46,10 +46,10 @@ from dataclasses import dataclass, field
 import math
 
 from models.observation_enrichment import EnrichedExperiment, Measurement
-from utils.cra_electrolyte_parsing import TestSolutionParsingError, parse_test_solution
-from utils.electrolyte import _molarity, _solute_name, estimate_cl, estimate_ph
-from utils.experiment_conversions import standardize_pitting_potential
-from utils.weight_pct_conversion import to_weight_percent
+from utils.ai.cra_electrolyte_parsing import TestSolutionParsingError, parse_test_solution
+from utils.ai.electrolyte import _molarity, _solute_name, estimate_cl, estimate_ph
+from utils.ai.experiment_conversions import standardize_pitting_potential
+from utils.ai.weight_pct_conversion import to_weight_percent
 
 
 CRA_ELEMENTS = "Fe Cr Ni Mo W N Nb C Si Mn Cu P S Al V Ta Re Ce Ti Co B Mg Y Gd".split()

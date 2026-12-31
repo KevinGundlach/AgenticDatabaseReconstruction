@@ -3,7 +3,7 @@
 import json
 import unittest
 
-from utils.cra_test_method_parsing import CanonicalTestType as Type, estimate_test_type
+from utils.ai.cra_test_method_parsing import CanonicalTestType as Type, estimate_test_type
 
 
 class TestMethodParsingTests(unittest.TestCase):

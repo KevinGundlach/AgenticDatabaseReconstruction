@@ -11,10 +11,10 @@ import tempfile
 import unittest
 
 from models.observation_enrichment import ObservationEnrichment
-from utils.derived_columns_codex import (
+from utils.ai.derived_columns_codex import (
     calculate_balance, calculate_chloride, calculate_ph, fill_missing_values,
 )
-from utils.unit_conversions_codex import (
+from utils.ai.unit_conversions_codex import (
     ATOMIC_WEIGHTS, ConversionError, collect_units, convert_alloy_composition,
     convert_concentration, convert_measurement, convert_potential, molar_mass,
     normalize_units,

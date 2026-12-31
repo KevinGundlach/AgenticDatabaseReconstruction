@@ -3,7 +3,7 @@
 import unittest
 
 from models.observation_enrichment import Alloy
-from utils.weight_pct_conversion import (
+from utils.ai.weight_pct_conversion import (
     ATOMIC_RATIO_UNITS, ATOMIC_PERCENT_UNITS, WEIGHT_PERCENT_UNITS,
     AlloyCompositionErrorReason, InvalidAlloyCompositionError,
     to_weight_percent, to_weight_percent_strict,

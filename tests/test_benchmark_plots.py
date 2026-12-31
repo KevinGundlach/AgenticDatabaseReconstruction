@@ -10,7 +10,7 @@ from unittest.mock import patch
 from matplotlib.figure import Figure
 from PIL import Image
 
-from reporting.benchmark_plots import plot_gap_count_bars, plot_gap_histogram, plot_gaps_by_field
+from utils.ai.benchmark_plots import plot_gap_count_bars, plot_gap_histogram, plot_gaps_by_field
 
 
 def inputs():

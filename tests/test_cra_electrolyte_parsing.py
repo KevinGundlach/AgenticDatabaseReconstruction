@@ -3,7 +3,7 @@
 import unittest
 
 from models.observation_enrichment import TestSolution
-from utils.cra_electrolyte_parsing import TestSolutionParsingError, parse_test_solution
+from utils.ai.cra_electrolyte_parsing import TestSolutionParsingError, parse_test_solution
 
 
 def recipe(solution):

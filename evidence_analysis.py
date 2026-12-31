@@ -4,7 +4,7 @@ from pathlib import Path
 from matplotlib.figure import Figure
 from matplotlib.ticker import PercentFormatter
 
-from benchmark import CRA_ELEMENTS
+from utils.ai.benchmark import CRA_ELEMENTS
 
 
 def count_matching_evidence(matchings, group_elements=True):

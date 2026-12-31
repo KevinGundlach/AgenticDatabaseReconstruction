@@ -7,8 +7,8 @@ from matplotlib.figure import Figure
 from matplotlib.ticker import MaxNLocator
 
 from benchmark import CRA_ELEMENTS, benchmark_experiment, count_gaps
-from utils.cra_electrolyte_parsing import TestSolutionParsingError, parse_test_solution
-from reporting.database_reports import (
+from utils.ai.cra_electrolyte_parsing import TestSolutionParsingError, parse_test_solution
+from utils.old.database_reports import (
     load_aligned_observations,
     load_cra_records,
     load_enriched_observations,

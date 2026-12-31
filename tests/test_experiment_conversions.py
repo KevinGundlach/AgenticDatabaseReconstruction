@@ -3,7 +3,7 @@
 import unittest
 
 from models.observation_enrichment import Measurement
-from utils.experiment_conversions import PittingPotentialConversionError, standardize_pitting_potential
+from utils.ai.experiment_conversions import PittingPotentialConversionError, standardize_pitting_potential
 
 
 class PittingPotentialConversionTests(unittest.TestCase):

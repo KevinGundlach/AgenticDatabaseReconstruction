@@ -3,7 +3,7 @@ import os
 import json 
 import pandas as pd 
 import re 
-from utils.traversal import fill_measurement_objects
+from utils.old.traversal import fill_measurement_objects
 
 def load_pitting_potential_csv():
     

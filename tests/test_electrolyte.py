@@ -4,7 +4,7 @@ import math
 import unittest
 
 from models.observation_enrichment import TestSolution
-from utils.electrolyte import estimate_cl, estimate_ph
+from utils.ai.electrolyte import estimate_cl, estimate_ph
 
 
 def amount(value, unit):
