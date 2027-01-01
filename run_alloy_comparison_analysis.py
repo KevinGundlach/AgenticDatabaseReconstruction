@@ -3,6 +3,7 @@ from pathlib import Path
 import json 
 from enum import StrEnum
 
+
 class AlloyCompositionUnit(StrEnum):
     UNKNOWN_PCT = '%'
     WEIGHT_PCT = 'wt%'
@@ -34,76 +35,10 @@ ATOMIC_WEIGHTS = {
 }
 
 
-def load_json_files(root_folder : str) -> list:
-
-    json_files = [Path(root_folder, f) for f in os.listdir(root_folder)]
-    json_files = [f for f in json_files if f.is_file() and f.suffix.lower() == '.json']
-
-    json_documents = []
-
-    for fname in json_files:
-        with open(fname, encoding='utf-8') as fin:
-            document = json.load(fin)
-            json_documents.append(document)
-
-    return json_documents
-
-
 def load_enriched_observations():
     
-    observation_registry_documents = load_json_files('observation_registry')
-    matched_observations_documents = load_json_files('matched_observations')
-    enriched_observation_documents = load_json_files('enriched_observations')
-
-    registered_observations = [
-        dict(obs, reference_number=doc['reference_number']) 
-        for doc in observation_registry_documents 
-        for obs in doc['observations'] 
-        if obs['extraction_status'] == 'complete'
-    ]    
-
-    known_obs_ids = set(obs['observation_id'] for obs in registered_observations)
-
-    observation_matchings = [
-        dict(obs, reference_number=doc['reference_number'])
-        for doc in matched_observations_documents
-        for obs in doc['observations']
-        if obs['observation_id'] in known_obs_ids
-        and len(obs['matches']) == 1
-    ]    
-
-    citrine_numbers_to_observations = {} 
-    
-    for obs in observation_matchings:
-        
-        citrine_no = obs['matches'][0]['citrine_no']
-        
-        if citrine_no not in citrine_numbers_to_observations:
-            citrine_numbers_to_observations[citrine_no] = []
-
-        citrine_numbers_to_observations[citrine_no].append(obs)
-
-    observation_matchings_filtered = []
-
-    for obs in observation_matchings:
-        citrine_no = obs['matches'][0]['citrine_no']
-        if len(citrine_numbers_to_observations[citrine_no]) == 1:
-            obs2 = citrine_numbers_to_observations[citrine_no][0]
-            if obs['observation_id'] == obs2['observation_id']:
-                observation_matchings_filtered.append(obs)
-            else:
-                raise RuntimeError("This shouldn't happen. Observation matched to CRA row matched to different observation.")
-
-    select_obs_ids = set(obs['observation_id'] for obs in observation_matchings_filtered)
-
-    enriched_observations = [
-        dict(experiment, reference_number=doc['reference_number']) 
-        for doc in enriched_observation_documents 
-        for experiment in doc['experiments']
-        if experiment['observation_id'] in select_obs_ids
-    ]    
-
-    return enriched_observations
+    with open("experiments_matched_combined.json", encoding="utf-8") as f:
+        return json.load(f)
 
 
 def get_raw_alloy_units(experiments):
@@ -147,7 +82,6 @@ def standardize_alloy_units(experiments):
         'nominal formula coefficient': AlloyCompositionUnit.ATOMIC_RATIO,
     }
 
-
     for exp in experiments:
          alloy_composition = exp['alloy']['composition']
          for component in alloy_composition:
@@ -177,7 +111,6 @@ def get_unit_combination(alloy):
 
     combination = tuple(sorted(combination))
     return combination
-
 
 
 def get_alloy_unit_archetype(alloy):
@@ -237,16 +170,58 @@ def get_unit(component):
         return None 
 
 
-def try_normalize_alloy(alloy, unknown_pct_as_weight=False):
+def unknown_pct_to_weight_pct(experiments):
 
-    # ()
-    # ('ATOMIC_PCT',)
-    # ('ATOMIC_RATIO',)
-    # ('PPM', 'UNKNOWN_PCT')
-    # ('PPM', 'WEIGHT_PCT')
-    # ('UNKNOWN_PCT',)
-    # ('UNKNOWN_PCT', 'WEIGHT_PCT')
-    # ('WEIGHT_PCT',)
+    # 250 experiments out of 577 contain alloy components with units of UNKNOWN_PCT 
+    print("Number of experiments containing alloy components with UNKNOWN_PCT units:", len([
+        exp for exp in experiments
+        if any(get_unit(c) == AlloyCompositionUnit.UNKNOWN_PCT for c in exp['alloy']['composition'])
+    ]))
+
+    # 3319 alloy components across 577 experiments
+    # (average of 5.75 components per alloy? Seems high. Odd).
+    print("Total number of alloy components across all experiments:", len([
+        c for exp in experiments for c in exp['alloy']['composition']
+    ]))
+
+    # 1346 alloy components out of 3319 in total
+    # (about 40% of them!)
+    print("Number of alloy components across all experiments with UNKNOWN_PCT units:", len([
+        c for exp in experiments for c in exp['alloy']['composition']
+        if get_unit(c) == AlloyCompositionUnit.UNKNOWN_PCT
+    ])) 
+
+    # How many alloy components with WEIGHT_PCT units?
+    # 1321
+    print("Number of alloy components across all experiments with WEIGHT_PCT units:", len([
+        c for exp in experiments for c in exp['alloy']['composition']
+        if get_unit(c) == AlloyCompositionUnit.WEIGHT_PCT
+    ])) 
+    
+    # How many alloy components with ATOMIC_PCT or ATOMIC_RATIO units?
+    # 150
+    print("Number of alloy components across all experiments with ATOMIC_PCT or ATOMIC_RATIO units:", len([
+        c for exp in experiments for c in exp['alloy']['composition']
+        if get_unit(c) in (AlloyCompositionUnit.ATOMIC_PCT, AlloyCompositionUnit.ATOMIC_RATIO) 
+    ])) 
+
+    updates = 0 
+
+    for exp in experiments:
+        for component in exp['alloy']['composition']:
+            amount = component['amount']
+            if isinstance(amount, dict) and 'unit' in amount and amount['unit'] == AlloyCompositionUnit.UNKNOWN_PCT:
+                amount['unit'] = AlloyCompositionUnit.WEIGHT_PCT
+                updates += 1 
+
+    # 1346. Good. 
+    print("Number of UNKNOWN_PCT -> WEIGHT_PCT Updates Made:", updates)
+
+    return experiments
+
+
+def ppm_to_weight_pct(experiments):
+    
     pass 
 
 
@@ -257,74 +232,16 @@ def main():
     
     raw_units = get_raw_alloy_units(experiments)
     print("Raw Unstandardized Alloy Composition Units:\n", sorted(raw_units))
-    
     experiments = standardize_alloy_units(experiments)
 
     combinations = sorted(set(get_unit_combination(exp['alloy']) for exp in experiments))
     print("Unit combinations found in alloys:")
     print("\n".join([repr(c) for c in combinations]))
 
-
-    # How many experiments use UNKNOWN_PCT for their alloy units?
-    # There are 250. That's pretty bad.
-    print("Number of experiments with alloys having UNKNOWN_PCT components:", len([
-        exp for exp in experiments
-        if any(get_unit(c) == AlloyCompositionUnit.UNKNOWN_PCT 
-               for c in exp['alloy']['composition'])
-    ]))
+    # Oh... umm... this is actually the wrong way to go about it.
+    experiments = unknown_pct_to_weight_pct(experiments)
 
 
-    # How many experiments' alloys have units that are already in (or easily 
-    # convertible to) weight percent? 
-    # 522. That's a good number. 
-    print("Number of experiments with alloys in weight units (archetype):", len([
-        exp for exp in experiments
-        if get_alloy_unit_archetype(exp['alloy']) == AlloyCompositionUnit.WEIGHT_PCT
-    ]))
-
-    # How many experiments' alloys have units that are in atomic percent or 
-    # atomic ratio, thereby requiring all components to be successfully extracted
-    # in order to properly compute?
-    # 55. Not great.
-    print("Number of experiments with alloys in atomic units (archetype):", len([
-        exp for exp in experiments
-        if get_alloy_unit_archetype(exp['alloy']) == AlloyCompositionUnit.ATOMIC_PCT
-    ]))
-
-    # How many experiments' alloys have no units whatsoever?
-    # 43. Oh dear.
-    print("Number of experiments with alloys having no units at all:", len([
-        exp for exp in experiments
-        if get_unit_combination(exp['alloy']) == ()
-    ]))
-
-    # How many experiments have a mismatching balance element?
-    # 0. That's good at least. 
-    print("Number of experiments with mismatching balance?", len([
-        exp for exp in experiments
-        if get_balance_element(exp['alloy']) != 'Fe' and exp['alloy']['material_class'] == 'Fe Alloy'
-        or get_balance_element(exp['alloy']) != 'Al' and exp['alloy']['material_class'] == 'Al Alloy'
-    ]))
-
-    # How many Fe and Al alloys are missing the Fe and Al component?
-
-    # How many alloys have missing units?
-    # How many 'Fe Alloy' or 'Al Alloy' alloys have missing Fe or Al components?
-    
-    # How alloys have one missing unit?
-    # How many of them is it safe to assume it's a balance element?
-    #   (i.e, it's an 'Fe Alloy' and 'Fe' is missing the unit, or it's an 
-    #   'Al Alloy' and 'Al' is missing the unit)
-    # How many otherwise (one missing unit but isn't a balance?)
-
-    # How many alloys have more than one missing unit?
-
-    # How many alloys have either more than one missing unit, or a missing unit 
-    # that cannot be considered balance, where it's an atomic archetype?
-
-    # How many alloys have only one component?
-
-    # How many alloys have only one component *with missing units*?
 
 
 if __name__ == "__main__":
