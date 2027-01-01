@@ -215,26 +215,15 @@ def get_balance_element(alloy):
     composition = alloy["composition"]
     material_class = alloy["material_class"]
 
-    # Explicitly designated balance element
     for component in composition:
         if component["amount"] == "balance":
             return component["element_symbol"]
 
-    # Implicitly designated balance element
-    missing = [
-        c["element_symbol"]
-        for c in composition
-        if c["amount"] is None
-    ]
+    if material_class == "Fe Alloy":
+        return 'Fe'
 
-    if len(missing) != 1:
-        return None
-
-    if material_class == "Fe Alloy" and missing == ["Fe"]:
-        return "Fe"
-
-    if material_class == "Al Alloy" and missing == ["Al"]:
-        return "Al"
+    if material_class == "Al Alloy":
+        return 'Al'
 
     return None
 
@@ -284,13 +273,6 @@ def main():
                for c in exp['alloy']['composition'])
     ]))
 
-    # How many experiments' alloys have null units that *can't* be assumed to be balance?
-    # 62. That's really not great. 
-    print("Number of experiments with alloys having null (non-balance) components:", len([
-        exp for exp in experiments
-        if get_balance_element(exp['alloy']) is None 
-        and any(get_unit(c) is None for c in exp['alloy']['composition']) 
-    ]))
 
     # How many experiments' alloys have units that are already in (or easily 
     # convertible to) weight percent? 
@@ -303,20 +285,10 @@ def main():
     # How many experiments' alloys have units that are in atomic percent or 
     # atomic ratio, thereby requiring all components to be successfully extracted
     # in order to properly compute?
-    # 55. 
+    # 55. Not great.
     print("Number of experiments with alloys in atomic units (archetype):", len([
         exp for exp in experiments
         if get_alloy_unit_archetype(exp['alloy']) == AlloyCompositionUnit.ATOMIC_PCT
-    ]))
-
-    # How many experiments' alloys have null units that can't be assumed to be 
-    # a balance, *and* for which other units are in atomic percent?
-    # Only 4. Not great, not terrible.
-    print("Number of experiments with alloys having null (non-balance) components (atomic archetype):", len([
-        exp for exp in experiments
-        if get_balance_element(exp['alloy']) is None 
-        and any(get_unit(c) is None for c in exp['alloy']['composition']) 
-        and get_alloy_unit_archetype(exp['alloy']) == AlloyCompositionUnit.ATOMIC_PCT
     ]))
 
     # How many experiments' alloys have no units whatsoever?
@@ -325,6 +297,34 @@ def main():
         exp for exp in experiments
         if get_unit_combination(exp['alloy']) == ()
     ]))
+
+    # How many experiments have a mismatching balance element?
+    # 0. That's good at least. 
+    print("Number of experiments with mismatching balance?", len([
+        exp for exp in experiments
+        if get_balance_element(exp['alloy']) != 'Fe' and exp['alloy']['material_class'] == 'Fe Alloy'
+        or get_balance_element(exp['alloy']) != 'Al' and exp['alloy']['material_class'] == 'Al Alloy'
+    ]))
+
+    # How many Fe and Al alloys are missing the Fe and Al component?
+
+    # How many alloys have missing units?
+    # How many 'Fe Alloy' or 'Al Alloy' alloys have missing Fe or Al components?
+    
+    # How alloys have one missing unit?
+    # How many of them is it safe to assume it's a balance element?
+    #   (i.e, it's an 'Fe Alloy' and 'Fe' is missing the unit, or it's an 
+    #   'Al Alloy' and 'Al' is missing the unit)
+    # How many otherwise (one missing unit but isn't a balance?)
+
+    # How many alloys have more than one missing unit?
+
+    # How many alloys have either more than one missing unit, or a missing unit 
+    # that cannot be considered balance, where it's an atomic archetype?
+
+    # How many alloys have only one component?
+
+    # How many alloys have only one component *with missing units*?
 
 
 if __name__ == "__main__":
