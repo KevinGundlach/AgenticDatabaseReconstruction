@@ -2,7 +2,8 @@ import os
 from pathlib import Path 
 import json 
 from enum import StrEnum
-
+import pandas 
+import math 
 
 class AlloyCompositionUnit(StrEnum):
     UNKNOWN_PCT = '%'
@@ -12,8 +13,35 @@ class AlloyCompositionUnit(StrEnum):
     ATOMIC_RATIO = 'atomic_ratio' 
 
 
-# Taken From: CIAAW Abridged Standard Atomic Weights 2024
+# All units found for the alloy compositions in the enrichment files.
+STANDARDIZED_UNIT_MAP = {
 
+    '%': AlloyCompositionUnit.UNKNOWN_PCT,
+    'pct': AlloyCompositionUnit.UNKNOWN_PCT,
+    
+    '% wt': AlloyCompositionUnit.WEIGHT_PCT,
+    'weight %': AlloyCompositionUnit.WEIGHT_PCT,
+    'weight percent': AlloyCompositionUnit.WEIGHT_PCT,
+    'wt%': AlloyCompositionUnit.WEIGHT_PCT,
+    'wt. %': AlloyCompositionUnit.WEIGHT_PCT,
+    'wt.%': AlloyCompositionUnit.WEIGHT_PCT,
+    'mass %': AlloyCompositionUnit.WEIGHT_PCT,
+    'w/o': AlloyCompositionUnit.WEIGHT_PCT,
+
+    'at%': AlloyCompositionUnit.ATOMIC_PCT,
+    'at.%': AlloyCompositionUnit.ATOMIC_PCT,
+    'atom %': AlloyCompositionUnit.ATOMIC_PCT,
+
+    'ppm': AlloyCompositionUnit.PPM,
+
+    'nominal atomic-ratio coefficient': AlloyCompositionUnit.ATOMIC_RATIO,
+    'nominal equiatomic formula coefficient': AlloyCompositionUnit.ATOMIC_RATIO,
+    'nominal formula coefficient': AlloyCompositionUnit.ATOMIC_RATIO,
+}
+
+CRA_ELEMENTS = set("Fe Cr Ni Mo W N Nb C Si Mn Cu P S Al V Ta Re Ce Ti Co B Mg Y Gd".split())
+
+# Taken From: CIAAW Abridged Standard Atomic Weights 2024
 ATOMIC_WEIGHTS = {
     "H": 1.0080, "He": 4.0026, "Li": 6.94, "Be": 9.0122, "B": 10.81,
     "C": 12.011, "N": 14.007, "O": 15.999, "F": 18.998, "Ne": 20.180,
@@ -35,59 +63,43 @@ ATOMIC_WEIGHTS = {
 }
 
 
-def load_enriched_observations():
-    
+def load_enriched_observations():    
     with open("experiments_matched_combined.json", encoding="utf-8") as f:
         return json.load(f)
 
 
-def get_raw_alloy_units(experiments):
-    
-    raw_units = set()
+def load_cra_records():
+    dataframe = pandas.read_csv('citrine_database/pitting_potential_complete.csv', keep_default_na=False)
+    records = dataframe.to_dict(orient='records')
+    return records
+ 
 
-    for experiment in experiments:
-         alloy_composition = experiment['alloy']['composition']
-         for component in alloy_composition:
-            amount = component['amount']
-            if isinstance(amount, dict) and 'unit' in amount:
-                raw_units.add(amount['unit'])
-                
-    return raw_units
+def get_unit(component):
+    amount = component['amount']
+    if isinstance(amount, dict) and 'unit' in amount:
+        return amount['unit']
+    else:
+        return None 
+
+
+def get_value(component):
+    amount = component['amount']
+    if amount == 'balance':
+        return 'balance'
+    elif isinstance(amount, dict) and 'value' in amount:
+        return amount['value']
+    else:
+        return None
     
 
 def standardize_alloy_units(experiments):
-
-    standardized_unit_map = {
-
-        '%': AlloyCompositionUnit.UNKNOWN_PCT,
-        'pct': AlloyCompositionUnit.UNKNOWN_PCT,
-        
-        '% wt': AlloyCompositionUnit.WEIGHT_PCT,
-        'weight %': AlloyCompositionUnit.WEIGHT_PCT,
-        'weight percent': AlloyCompositionUnit.WEIGHT_PCT,
-        'wt%': AlloyCompositionUnit.WEIGHT_PCT,
-        'wt. %': AlloyCompositionUnit.WEIGHT_PCT,
-        'wt.%': AlloyCompositionUnit.WEIGHT_PCT,
-        'mass %': AlloyCompositionUnit.WEIGHT_PCT,
-        'w/o': AlloyCompositionUnit.WEIGHT_PCT,
-
-        'at%': AlloyCompositionUnit.ATOMIC_PCT,
-        'at.%': AlloyCompositionUnit.ATOMIC_PCT,
-        'atom %': AlloyCompositionUnit.ATOMIC_PCT,
-
-        'ppm': AlloyCompositionUnit.PPM,
-
-        'nominal atomic-ratio coefficient': AlloyCompositionUnit.ATOMIC_RATIO,
-        'nominal equiatomic formula coefficient': AlloyCompositionUnit.ATOMIC_RATIO,
-        'nominal formula coefficient': AlloyCompositionUnit.ATOMIC_RATIO,
-    }
 
     for exp in experiments:
          alloy_composition = exp['alloy']['composition']
          for component in alloy_composition:
             amount = component['amount']
             if isinstance(amount, dict) and 'unit' in amount:
-                amount['unit'] = standardized_unit_map[amount['unit']]
+                amount['unit'] = STANDARDIZED_UNIT_MAP[amount['unit']]
 
     return experiments
 
@@ -98,16 +110,10 @@ def get_unit_combination(alloy):
 
     for component in alloy['composition']:
     
-        amount = component['amount']
-        
-        if isinstance(amount, dict) and 'unit' in amount:
-            unit = amount['unit'].name    
-            combination.add(unit)
+        unit = get_unit(component)
 
-        # If the amount isn't a recognized type 
-        # (null, 'balance', or a Measurement object, raise an error)
-        if amount is not None and amount != 'balance' and not isinstance(amount, dict):
-            raise RuntimeError("Unrecognized amount datatype.")
+        if unit is not None:
+            combination.add(unit.name)
 
     combination = tuple(sorted(combination))
     return combination
@@ -142,7 +148,6 @@ def get_alloy_unit_archetype(alloy):
         return AlloyCompositionUnit.WEIGHT_PCT
 
 
-
 def get_balance_element(alloy):
 
     composition = alloy["composition"]
@@ -161,87 +166,172 @@ def get_balance_element(alloy):
     return None
 
 
+def is_numeric(value):
 
-def get_unit(component):
-    amount = component['amount']
-    if isinstance(amount, dict) and 'unit' in amount:
-        return amount['unit']
-    else:
-        return None 
+    if value is None:
+        return False 
+
+    if isinstance(value, (int, float)):
+        return math.isfinite(value)
+
+    if isinstance(value, str):
+        try:
+            return math.isfinite(float(value))
+        except ValueError:
+            return False 
+
+    return False 
 
 
-def unknown_pct_to_weight_pct(experiments):
+def print_unstandardized_experiment_alloy_analysis(experiments):
+    
+    print(" === Unstandardized Experiment Alloy Analysis ===") 
 
-    # 250 experiments out of 577 contain alloy components with units of UNKNOWN_PCT 
-    print("Number of experiments containing alloy components with UNKNOWN_PCT units:", len([
+    print("Number of experiments loaded:", len(experiments))
+
+    # These are used to create the STANDARDIZED_UNIT_MAP
+    print("Raw Unstandardized Alloy Composition Units:") 
+    print(sorted(set([
+        get_unit(c) 
+        for exp in experiments 
+        for c in exp['alloy']['composition'] 
+        if get_unit(c) is not None 
+    ])))        
+
+    print()
+
+
+def print_standardized_experiment_alloy_analysis(experiments):
+
+    print(" === Standardized Experiment Alloy Analysis ===") 
+
+    combinations = sorted(set(get_unit_combination(exp['alloy']) for exp in experiments))
+
+    # Good. No experiments seem to mix ATOMIC_PCT or ATOMIC_RATIO with other units.
+    # That would have complicated things.
+    print("Unit combinations found in alloys:")
+    print("\n".join([repr(c) for c in combinations]))
+
+
+    # 356 experiments labeled 'Fe Alloy'    
+    print("Number of experiments with material_class = 'Fe Alloy':", len([
         exp for exp in experiments
-        if any(get_unit(c) == AlloyCompositionUnit.UNKNOWN_PCT for c in exp['alloy']['composition'])
+        if exp['alloy']['material_class'] == 'Fe Alloy'
     ]))
 
-    # 3319 alloy components across 577 experiments
-    # (average of 5.75 components per alloy? Seems high. Odd).
-    print("Total number of alloy components across all experiments:", len([
+    # Sanity check: None of them explicitly list a balance element different than 'Fe'
+    # Should be 0. 
+    print("Number of experiments with mismatching balance (Fe Alloy):", len([
+        exp for exp in experiments
+        if exp['alloy']['material_class'] == 'Fe Alloy'
+        and get_balance_element(exp['alloy']) != 'Fe'
+    ]))
+
+    # 63 experiments labeled 'Al Alloy'
+    print("Number of experiments with material_class = 'Al Alloy':", len([
+        exp for exp in experiments
+        if exp['alloy']['material_class'] == 'Al Alloy'
+    ])) 
+
+    # Sanity check: None of them explicitly list a balance element different than 'Al'
+    # Should be 0.
+    print("Number of experiments with mismatching balance (Al Alloy):", len([
+        exp for exp in experiments
+        if exp['alloy']['material_class'] == 'Al Alloy'
+        and get_balance_element(exp['alloy']) != 'Al'
+    ])) 
+
+
+    # 3319 alloy components in total
+    print("Total number of alloy components:", len([
         c for exp in experiments for c in exp['alloy']['composition']
     ]))
 
-    # 1346 alloy components out of 3319 in total
-    # (about 40% of them!)
-    print("Number of alloy components across all experiments with UNKNOWN_PCT units:", len([
+    # 426. That's a lot. Almost 13%. 
+    # Actually, many of these could be a balance element.
+    print("Total number of alloy components with null values:", len([
+        c for exp in experiments for c in exp['alloy']['composition']
+        if get_value(c) is None 
+    ]))
+
+    # 88 experiments have *more than one* non-numeric value! That's pretty bad.
+    # Over 15% of them.
+    print("Number of experiments with more than one non-numeric alloy component value:", len([
+        exp for exp in experiments
+        if len([c for c in exp['alloy']['composition'] if not is_numeric(get_value(c))]) > 1
+    ]))
+
+    # 1346 have UNKNOWN_PCT as their unit.
+    # That's 40%
+    print("Total number of UNKNOWN_PCT alloy components:", len([
         c for exp in experiments for c in exp['alloy']['composition']
         if get_unit(c) == AlloyCompositionUnit.UNKNOWN_PCT
-    ])) 
+    ]))
 
-    # How many alloy components with WEIGHT_PCT units?
-    # 1321
-    print("Number of alloy components across all experiments with WEIGHT_PCT units:", len([
-        c for exp in experiments for c in exp['alloy']['composition']
-        if get_unit(c) == AlloyCompositionUnit.WEIGHT_PCT
-    ])) 
-    
-    # How many alloy components with ATOMIC_PCT or ATOMIC_RATIO units?
-    # 150
-    print("Number of alloy components across all experiments with ATOMIC_PCT or ATOMIC_RATIO units:", len([
-        c for exp in experiments for c in exp['alloy']['composition']
-        if get_unit(c) in (AlloyCompositionUnit.ATOMIC_PCT, AlloyCompositionUnit.ATOMIC_RATIO) 
-    ])) 
+    # How many experiments have UNKNOWN_PCT components?
+    # There are 250, out of 577. That's about 43%.
+    print("Number of experiments with UNKNOWN_PCT alloy components:", len([
+        exp for exp in experiments
+        if any(get_unit(c) == AlloyCompositionUnit.UNKNOWN_PCT for c in exp['alloy']['composition']) 
+    ]))
 
-    updates = 0 
+    # Huh... 426 components with null values. (68 of which even have units)
+    print("Number of alloy components with null values:", len([
+        exp for exp in experiments
+        for c in exp['alloy']['composition']
+        if  get_value(c) is None 
+    ]))
 
-    for exp in experiments:
-        for component in exp['alloy']['composition']:
-            amount = component['amount']
-            if isinstance(amount, dict) and 'unit' in amount and amount['unit'] == AlloyCompositionUnit.UNKNOWN_PCT:
-                amount['unit'] = AlloyCompositionUnit.WEIGHT_PCT
-                updates += 1 
+    # Cb, O, and Pb
+    # Cb is "Columbium" - the old name for Niobium 
+    print("Elements seen in alloys *not* part of CRA:", sorted(set([
+        c['element_symbol'] for exp in experiments
+        for c in exp['alloy']['composition']
+        if c['element_symbol'] not in CRA_ELEMENTS
+    ])))
 
-    # 1346. Good. 
-    print("Number of UNKNOWN_PCT -> WEIGHT_PCT Updates Made:", updates)
+    # Curious. 15 experiments use this "Columbium". 
+    print("Number of experiments with Cb:", len([
+        exp for exp in experiments
+        if any(c['element_symbol'] == 'Cb' for c in exp['alloy']['composition'])
+    ]))
 
-    return experiments
-
-
-def ppm_to_weight_pct(experiments):
-    
-    pass 
-
+    print()
 
 def main():
 
     experiments = load_enriched_observations()
-    print("Number of experiments loaded:", len(experiments))
+    print_unstandardized_experiment_alloy_analysis(experiments)
     
-    raw_units = get_raw_alloy_units(experiments)
-    print("Raw Unstandardized Alloy Composition Units:\n", sorted(raw_units))
     experiments = standardize_alloy_units(experiments)
+    print_standardized_experiment_alloy_analysis(experiments)
 
-    combinations = sorted(set(get_unit_combination(exp['alloy']) for exp in experiments))
-    print("Unit combinations found in alloys:")
-    print("\n".join([repr(c) for c in combinations]))
+    print(" ==== CRA Record Analysis ==== ")
 
-    # Oh... umm... this is actually the wrong way to go about it.
-    experiments = unknown_pct_to_weight_pct(experiments)
+    known_citrine_numbers = set(exp['citrine_no'] for exp in experiments)
+    cra_records = [rec for rec in load_cra_records() if rec['No.'] in known_citrine_numbers]
+    cra_by_rownum = {rec['No.']: rec for rec in cra_records}
 
+    # Should be 577. 
+    # Ignoring those which don't match up to ADR experiments.
+    print("Number of CRA records loaded:", len(cra_records))
 
+    # Only 'NA'. That's a good sign. I'll treat them as zero.
+    print("All non-numeric element values among the 577 records:", set([
+        repr(row[e]) for row in cra_records for e in CRA_ELEMENTS if not is_numeric(row[e])
+    ]))
+
+    print()
+
+    print(" ==== Unconverted Comparison Analysis ==== ")
+
+    # How many UNKNOWN_PCT values match exactly with CRA counterparts?
+    print("(WIP) Number of UNKNOWN_PCT amounts that match with CRA values:", len([
+        1 for exp in experiments
+        for c in exp['alloy']['composition']
+        if get_unit(c) == AlloyCompositionUnit.UNKNOWN_PCT and is_numeric(get_value(c))
+        # and... how to match them up?
+    ]))
 
 
 if __name__ == "__main__":
